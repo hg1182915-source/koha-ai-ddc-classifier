@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Koha AI DDC Classifier - Pre-Import Enrichment</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .dragover { border-color: #4f46e5 !important; background-color: #eef2ff !important; }
+        [x-cloak] { display: none !important; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col font-sans">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-indigo-900 text-white shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-700 p-2.5 rounded-lg text-indigo-200">
+                    <i class="fa-solid fa-book-bookmark text-2xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight">Koha AI DDC Classifier</h1>
+                    <p class="text-xs text-indigo-200">Pre-Import Dewey Decimal Classification & MARC 082/952 Enrichment</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    Koha MARC21 Pipeline Ready
+                </span>
+                <span class="text-xs bg-indigo-800 text-indigo-200 px-2.5 py-1 rounded">DDC 23rd Ed.</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+
+        <!-- Tabs Navigation -->
+        <div class="border-b border-slate-200 mb-6 flex space-x-8">
+            <button onclick="switchTab('batch')" id="tab-btn-batch" class="pb-3 px-1 border-b-2 border-indigo-600 font-semibold text-sm text-indigo-600 flex items-center gap-2">
+                <i class="fa-solid fa-layer-group"></i> Batch Pre-Import Pipeline
+            </button>
+            <button onclick="switchTab('single')" id="tab-btn-single" class="pb-3 px-1 border-b-2 border-transparent font-medium text-sm text-slate-500 hover:text-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Single Record Classifier
+            </button>
+            <button onclick="switchTab('guide')" id="tab-btn-guide" class="pb-3 px-1 border-b-2 border-transparent font-medium text-sm text-slate-500 hover:text-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-circle-question"></i> Koha Import Guide & DDC Schedules
+            </button>
+        </div>
+
+        <!-- TAB 1: BATCH PRE-IMPORT PIPELINE -->
+        <section id="tab-batch" class="space-y-6">
+
+            <!-- Configuration & Upload Card -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <!-- Upload Box -->
+                <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-800 mb-1 flex items-center gap-2">
+                            <i class="fa-solid fa-file-arrow-up text-indigo-600"></i> Step 1: Upload Raw Records
+                        </h2>
+                        <p class="text-xs text-slate-500 mb-4">
+                            Upload MARC binary (<code class="bg-slate-100 px-1 py-0.5 rounded">.mrc</code>), MARCXML (<code class="bg-slate-100 px-1 py-0.5 rounded">.xml</code>), or Vendor Spreadsheets (<code class="bg-slate-100 px-1 py-0.5 rounded">.csv</code>, <code class="bg-slate-100 px-1 py-0.5 rounded">.xlsx</code>).
+                        </p>
+
+                        <!-- Dropzone -->
+                        <div id="dropzone" class="border-2 border-dashed border-slate-300 hover:border-indigo-400 rounded-xl p-8 text-center cursor-pointer transition bg-slate-50 hover:bg-indigo-50/40">
+                            <input type="file" id="file-input" class="hidden" accept=".mrc,.xml,.csv,.xlsx,.xls">
+                            <div class="flex flex-col items-center">
+                                <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-500 mb-2"></i>
+                                <p class="text-sm font-medium text-slate-700">Click to choose file or drag & drop here</p>
+                                <p class="text-xs text-slate-400 mt-1">Supports MARC21 (.mrc), XML (.xml), Excel (.xlsx), CSV (.csv)</p>
+                            </div>
+                        </div>
+
+                        <!-- Active File Alert -->
+                        <div id="file-status" class="hidden mt-4 p-3 bg-indigo-50 border border-indigo-100 rounded-lg flex items-center justify-between text-xs">
+                            <div class="flex items-center gap-2 text-indigo-900 font-medium">
+                                <i class="fa-solid fa-file-lines text-indigo-600"></i>
+                                <span id="file-name-label">filename.mrc</span>
+                                <span id="file-count-badge" class="bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded-full text-[10px]">0 records</span>
+                            </div>
+                            <button onclick="clearUploadedFile()" class="text-slate-400 hover:text-red-500">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Sample Loader -->
+                    <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                        <span>Need sample data to test?</span>
+                        <button onclick="loadSampleData()" class="text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-1">
+                            <i class="fa-solid fa-flask"></i> Load 8 Sample Library Books
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pipeline Settings Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col justify-between">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-800 mb-1 flex items-center gap-2">
+                            <i class="fa-solid fa-sliders text-indigo-600"></i> Step 2: Call Number & Accession Settings
+                        </h2>
+                        <p class="text-xs text-slate-500 mb-4">Configure author marks, call prefixes, and accession barcodes.</p>
+
+                        <div class="space-y-3 text-xs">
+                            <!-- Provider -->
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">Classification Engine</label>
+                                <select id="setting-provider" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-indigo-500 focus:outline-none font-medium">
+                                    <option value="offline" selected>Embedded Offline DDC 23rd Ed. (Instant, Zero Config)</option>
+                                    <option value="auto">Auto (Gemini AI with Offline Fallback)</option>
+                                    <option value="gemini">Google Gemini AI (Requires API Key)</option>
+                                    <option value="ollama">Local Ollama (Requires Ollama on localhost:11434)</option>
+                                </select>
+                            </div>
+
+                            <!-- Gemini API Key (Optional) -->
+                            <div id="gemini-key-group">
+                                <label class="block font-medium text-slate-700 mb-1">
+                                    Gemini API Key <span class="text-slate-400 font-normal">(Optional, for cloud AI)</span>
+                                </label>
+                                <input type="password" id="setting-api-key" value="{{ default_gemini_key }}" placeholder="AIzaSy..." class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-indigo-500 focus:outline-none font-mono">
+                            </div>
+
+                            <!-- Author Mark Style -->
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">Author Mark / Cutter Style (082$b)</label>
+                                <select id="setting-call-style" onchange="updateLivePreview()" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 focus:ring-1 focus:ring-indigo-500 focus:outline-none font-medium">
+                                    <option value="cutter">C.A. Cutter Number + Work Mark (e.g. P56m)</option>
+                                    <option value="cutter_simple">C.A. Cutter Number only (e.g. P56)</option>
+                                    <option value="three_letter" selected>First 3 Letters of Author (e.g. PIN)</option>
+                                    <option value="three_letter_work">First 3 Letters + Work Mark (e.g. PINm)</option>
+                                    <option value="four_letter">First 4 Letters of Author (e.g. PINT)</option>
+                                    <option value="first_letter">First Letter of Author (e.g. P)</option>
+                                </select>
+                            </div>
+
+                            <!-- Call Number Letter / Prefix & Year -->
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block font-medium text-slate-700 mb-1">Letter before Call # (952$k)</label>
+                                    <input type="text" id="setting-call-prefix" oninput="updateLivePreview()" placeholder="e.g. R, N, T, B" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1.5 font-mono uppercase text-center focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                                    <div class="flex gap-1 mt-1">
+                                        <button type="button" onclick="setCallPrefix('R')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-indigo-50 text-[10px] rounded text-slate-600 font-mono">R</button>
+                                        <button type="button" onclick="setCallPrefix('N')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-indigo-50 text-[10px] rounded text-slate-600 font-mono">N</button>
+                                        <button type="button" onclick="setCallPrefix('T')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-indigo-50 text-[10px] rounded text-slate-600 font-mono">T</button>
+                                        <button type="button" onclick="setCallPrefix('B')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-indigo-50 text-[10px] rounded text-slate-600 font-mono">B</button>
+                                        <button type="button" onclick="setCallPrefix('')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-red-50 text-[10px] rounded text-slate-400">Clear</button>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block font-medium text-slate-700 mb-1">Append Pub Year</label>
+                                    <div class="h-9 flex items-center">
+                                        <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-600">
+                                            <input type="checkbox" id="setting-include-year" onchange="updateLivePreview()" class="rounded text-indigo-600 focus:ring-indigo-500">
+                                            <span>Add Year to Call #</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Letter before Accession Number & Starting Sequence -->
+                            <div class="p-2.5 bg-indigo-50/50 rounded-lg border border-indigo-100 space-y-2">
+                                <label class="block font-bold text-indigo-900 text-[11px] uppercase tracking-wider">
+                                    <i class="fa-solid fa-barcode text-indigo-600 mr-1"></i> Accession Number / Barcode (952$p)
+                                </label>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block text-slate-600 text-[10px] font-medium mb-0.5">Letter / Prefix before Acc #</label>
+                                        <input type="text" id="setting-accession-prefix" oninput="updateLivePreview()" placeholder="e.g. N-, B-, MED-" class="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono uppercase text-center focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                                        <div class="flex gap-1 mt-1">
+                                            <button type="button" onclick="setAccPrefix('N-')" class="px-1 py-0.5 bg-white border border-indigo-100 hover:bg-indigo-100 text-[9px] rounded font-mono">N-</button>
+                                            <button type="button" onclick="setAccPrefix('B-')" class="px-1 py-0.5 bg-white border border-indigo-100 hover:bg-indigo-100 text-[9px] rounded font-mono">B-</button>
+                                            <button type="button" onclick="setAccPrefix('MED-')" class="px-1 py-0.5 bg-white border border-indigo-100 hover:bg-indigo-100 text-[9px] rounded font-mono">MED-</button>
+                                            <button type="button" onclick="setAccPrefix('')" class="px-1 py-0.5 bg-white border border-slate-200 text-[9px] rounded text-slate-400">None</button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-slate-600 text-[10px] font-medium mb-0.5">Starting Acc #</label>
+                                        <input type="number" id="setting-accession-start" oninput="updateLivePreview()" placeholder="e.g. 1001" class="w-full bg-white border border-slate-300 rounded px-2 py-1 font-mono text-center focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                                        <div class="flex items-center gap-1 mt-1 text-[10px] text-slate-500">
+                                            <input type="checkbox" id="setting-accession-pad" onchange="updateLivePreview()" class="rounded text-indigo-600">
+                                            <label for="setting-accession-pad">Pad 4 digits (0001)</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Live Format Preview Pill -->
+                            <div class="p-2 bg-slate-900 text-slate-200 rounded-lg font-mono text-[11px] space-y-0.5">
+                                <div class="text-[10px] uppercase font-bold text-slate-400">Live Call # & Accession Preview:</div>
+                                <div class="text-emerald-400 flex items-center justify-between">
+                                    <span>Call #: <strong id="preview-callno">610.73 PIN</strong></span>
+                                    <span class="text-indigo-300">Acc #: <strong id="preview-accno">N-1001</strong></span>
+                                </div>
+                            </div>
+
+                            <!-- Koha Item Tag 952 Preferences -->
+                            <div class="grid grid-cols-2 gap-2 pt-1">
+                                <div>
+                                    <label class="block font-medium text-slate-700 mb-1">Branch Code (952$a/$b)</label>
+                                    <input type="text" id="setting-branch" value="MAIN" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 uppercase font-mono text-center">
+                                </div>
+                                <div>
+                                    <label class="block font-medium text-slate-700 mb-1">Item Type (952$y)</label>
+                                    <input type="text" id="setting-itype" value="BK" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 uppercase font-mono text-center">
+                                </div>
+                            </div>
+
+                            <!-- Overwrite existing toggle -->
+                            <div class="flex items-center gap-2 pt-1">
+                                <input type="checkbox" id="setting-overwrite" class="rounded text-indigo-600 focus:ring-indigo-500">
+                                <label for="setting-overwrite" class="text-slate-600 text-[11px] cursor-pointer">
+                                    Overwrite existing 082 tags in MARC
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Run Button -->
+                    <div class="mt-4 pt-4 border-t border-slate-100">
+                        <button id="run-btn" onclick="startBatchClassification()" disabled class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-semibold py-2.5 px-4 rounded-lg shadow-sm text-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed">
+                            <i class="fa-solid fa-play"></i> Run AI Classification
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- Progress & Batch Status Bar (Hidden by default) -->
+            <div id="batch-progress" class="hidden bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between text-xs font-semibold text-slate-700 mb-2">
+                    <span class="flex items-center gap-2">
+                        <i class="fa-solid fa-spinner fa-spin text-indigo-600"></i> Classifying records with AI...
+                    </span>
+                    <span id="progress-percent">Processing...</span>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                    <div id="progress-bar-fill" class="bg-indigo-600 h-2 rounded-full w-full animate-pulse transition-all duration-300"></div>
+                </div>
+            </div>
+
+            <!-- Results Grid Card -->
+            <div id="results-card" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-4 border-b border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-3 bg-slate-50/50">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-table-list text-indigo-600"></i> Enriched Bibliographic Records
+                            <span id="results-count-badge" class="bg-emerald-100 text-emerald-800 text-xs px-2 py-0.5 rounded-full font-semibold">0 records</span>
+                        </h3>
+                        <p class="text-xs text-slate-500">Review AI predicted DDC numbers before exporting to Koha. Click any record's edit button to modify.</p>
+                    </div>
+
+                    <!-- Search Filter & Export Buttons -->
+                    <div class="flex flex-wrap items-center gap-2 w-full md:w-auto justify-end">
+                        <div class="relative">
+                            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+                            <input type="text" id="record-search-input" oninput="filterTableRecords()" placeholder="Filter records..." class="pl-7 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs w-40 sm:w-48 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        </div>
+                        <button onclick="downloadExport('mrc')" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-download"></i> Export Koha .MRC
+                        </button>
+                        <button onclick="downloadExport('xml')" class="bg-slate-700 hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm flex items-center gap-1.5 transition">
+                            <i class="fa-regular fa-file-code"></i> MARCXML
+                        </button>
+                        <button onclick="downloadExport('xlsx')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm flex items-center gap-1.5 transition">
+                            <i class="fa-regular fa-file-excel"></i> Audit Excel
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Status / Notice Banner -->
+                <div id="batch-notice-banner" class="hidden m-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-circle-info text-amber-600 text-sm"></i>
+                        <span id="batch-notice-text"></span>
+                    </div>
+                    <button onclick="document.getElementById('batch-notice-banner').classList.add('hidden')" class="text-amber-500 hover:text-amber-700">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Table -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-100 text-slate-700 uppercase font-semibold text-[11px] border-b border-slate-200">
+                            <tr>
+                                <th class="py-3 px-3 w-10 text-center">#</th>
+                                <th class="py-3 px-4">Title & Author</th>
+                                <th class="py-3 px-3">Subject Headings</th>
+                                <th class="py-3 px-3">DDC (082$a)</th>
+                                <th class="py-3 px-3">Author Mark (082$b)</th>
+                                <th class="py-3 px-3">Call Number (952$o)</th>
+                                <th class="py-3 px-3">Accession # (952$p)</th>
+                                <th class="py-3 px-3">Confidence</th>
+                                <th class="py-3 px-4">Category Schedule</th>
+                                <th class="py-3 px-3 text-center">Edit</th>
+                            </tr>
+                        </thead>
+                        <tbody id="results-tbody" class="divide-y divide-slate-100 text-slate-700">
+                            <!-- Injected dynamically via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Next Steps Footer Banner -->
+                <div class="p-4 bg-indigo-50/70 border-t border-indigo-100 flex flex-col sm:flex-row items-center justify-between text-xs text-indigo-950 gap-3">
+                    <div class="flex items-center gap-2">
+                        <i class="fa-solid fa-circle-check text-indigo-600 text-base"></i>
+                        <span><strong>Next step:</strong> Download the <strong>Koha .MRC</strong> file and stage it in Koha via <em>Staff Client &gt; Tools &gt; Stage MARC records for import</em>.</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- TAB 2: SINGLE RECORD CLASSIFIER -->
+        <section id="tab-single" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Input Form -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-base font-semibold text-slate-800 mb-1 flex items-center gap-2">
+                        <i class="fa-solid fa-book text-indigo-600"></i> Single Bibliographic Item
+                    </h2>
+                    <p class="text-xs text-slate-500 mb-4">Classify a single book or test classification prompts immediately.</p>
+
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Book Title *</label>
+                            <input type="text" id="single-title" placeholder="e.g. Clean Architecture: A Craftsman's Guide to Software Structure" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Author(s)</label>
+                            <input type="text" id="single-author" placeholder="e.g. Martin, Robert C." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Subject Headings / Keywords</label>
+                            <input type="text" id="single-subjects" placeholder="e.g. Software architecture; Computer software; System design" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Summary / Abstract</label>
+                            <textarea id="single-summary" rows="3" placeholder="Brief description of the book content..." class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 focus:ring-1 focus:ring-indigo-500 focus:outline-none"></textarea>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">ISBN</label>
+                                <input type="text" id="single-isbn" placeholder="9780134494166" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 font-mono">
+                            </div>
+                            <div>
+                                <label class="block font-medium text-slate-700 mb-1">Publisher</label>
+                                <input type="text" id="single-publisher" placeholder="Prentice Hall" class="w-full bg-slate-50 border border-slate-300 rounded-lg p-2">
+                            </div>
+                        </div>
+                        <div class="pt-2">
+                            <button onclick="classifySingleRecord()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-lg shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Classify Book & Generate MARC
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Result Box -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 flex flex-col justify-between">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-800 mb-1 flex items-center gap-2">
+                            <i class="fa-solid fa-tag text-indigo-600"></i> Classification Result
+                        </h2>
+                        <p class="text-xs text-slate-500 mb-4">Assigned DDC 23rd Edition and generated Koha MARC21 tags.</p>
+
+                        <div id="single-empty" class="text-center py-16 text-slate-400">
+                            <i class="fa-solid fa-barcode text-4xl mb-2 text-slate-300"></i>
+                            <p class="text-xs">Fill the details on the left and click "Classify Book" to see the output.</p>
+                        </div>
+
+                        <div id="single-result-card" class="hidden space-y-4">
+                            <!-- Metrics Cards -->
+                            <div class="grid grid-cols-3 gap-2">
+                                <div class="bg-indigo-50 border border-indigo-100 p-3 rounded-lg text-center">
+                                    <span class="text-[10px] uppercase font-bold text-indigo-700 tracking-wider">DDC Code</span>
+                                    <div id="res-ddc" class="text-lg font-extrabold text-indigo-900 mt-0.5">005.1</div>
+                                </div>
+                                <div class="bg-slate-50 border border-slate-200 p-3 rounded-lg text-center">
+                                    <span class="text-[10px] uppercase font-bold text-slate-600 tracking-wider">Cutter Mark</span>
+                                    <div id="res-cutter" class="text-lg font-bold text-slate-800 mt-0.5">M38c</div>
+                                </div>
+                                <div class="bg-emerald-50 border border-emerald-100 p-3 rounded-lg text-center">
+                                    <span class="text-[10px] uppercase font-bold text-emerald-700 tracking-wider">Full Call #</span>
+                                    <div id="res-callno" class="text-lg font-extrabold text-emerald-900 mt-0.5">005.1 M38c</div>
+                                </div>
+                            </div>
+
+                            <!-- Category Details -->
+                            <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1">
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Category:</span>
+                                    <span id="res-cat" class="font-semibold text-slate-800">Programming (Software engineering)</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Confidence:</span>
+                                    <span id="res-conf" class="font-semibold text-emerald-600">95%</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-500">Source:</span>
+                                    <span id="res-source" class="font-mono text-slate-600">offline_rules</span>
+                                </div>
+                                <div class="pt-1 text-slate-600">
+                                    <span class="text-slate-500">Reasoning:</span>
+                                    <p id="res-reason" class="text-[11px] text-slate-600 mt-0.5 italic"></p>
+                                </div>
+                            </div>
+
+                            <!-- Raw Koha MARC21 Preview -->
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
+                                    Generated MARC21 Fields for Koha:
+                                </label>
+                                <div class="bg-slate-900 text-emerald-400 p-3 rounded-lg font-mono text-xs space-y-1 overflow-x-auto">
+                                    <div id="res-marc-082">=082  04$a005.1$223$qAI-PreImport$bM38c</div>
+                                    <div id="res-marc-952">=952    $aMAIN$bMAIN$yBK$o005.1 M38c$2ddc</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: KOHA IMPORT GUIDE & DDC SCHEDULES -->
+        <section id="tab-guide" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+                <!-- Koha Staging Guide -->
+                <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-4">
+                    <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-compass text-indigo-600"></i> How to Stage & Import Enriched Records in Koha
+                    </h2>
+                    <p class="text-xs text-slate-600 leading-relaxed">
+                        Follow these exact steps in your Koha Staff Client to import the enriched records:
+                    </p>
+
+                    <div class="space-y-3 text-xs">
+                        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                            <span class="bg-indigo-600 text-white font-bold rounded-full w-5 h-5 flex items-center justify-center text-[10px] shrink-0 mt-0.5">1</span>
+                            <div>
+                                <h4 class="font-bold text-slate-800">Navigate to MARC Staging in Koha</h4>
+                                <p class="text-slate-600">Log in to your <strong>Koha Staff Client</strong> &gt; click <strong>Tools</strong> &gt; select <strong>Stage MARC records for import</strong>.</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                            <span class="bg-indigo-600 text-white font-bold rounded-full w-5 h-5 flex items-center justify-center text-[10px] shrink-0 mt-0.5">2</span>
+                            <div>
+                                <h4 class="font-bold text-slate-800">Upload the Enriched .MRC File</h4>
+                                <p class="text-slate-600">Select the <code class="bg-slate-200 px-1 py-0.5 rounded">.mrc</code> file downloaded from this tool. Under <em>Record type</em>, ensure <strong>Bibliographic</strong> is selected. Format should be <strong>MARC21</strong>, character encoding <strong>UTF-8</strong>.</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                            <span class="bg-indigo-600 text-white font-bold rounded-full w-5 h-5 flex items-center justify-center text-[10px] shrink-0 mt-0.5">3</span>
+                            <div>
+                                <h4 class="font-bold text-slate-800">Stage & Review Matching Rules</h4>
+                                <p class="text-slate-600">Click <strong>Stage for import</strong>. Set your matching rule (e.g., match on <em>ISBN 020$a</em> or <em>Title/Author</em>). If a match is found, you can choose to replace or overlay existing records.</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-start gap-3 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                            <span class="bg-indigo-600 text-white font-bold rounded-full w-5 h-5 flex items-center justify-center text-[10px] shrink-0 mt-0.5">4</span>
+                            <div>
+                                <h4 class="font-bold text-slate-800">Import into Catalog</h4>
+                                <p class="text-slate-600">Click <strong>Manage staged records</strong>, preview the records to verify the <strong>082</strong> DDC classification tags, and click <strong>Import into catalog</strong>. Your records will be immediately searchable in Koha OPAC and Staff Client with full call numbers!</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Koha Mapping Tip -->
+                    <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-start gap-2">
+                        <i class="fa-solid fa-lightbulb text-amber-600 mt-0.5"></i>
+                        <div>
+                            <strong>Koha Call Number Tip:</strong> In <em>Koha Administration &gt; Koha to MARC mapping</em>, verify that Koha's <code class="bg-amber-100 px-1 rounded">itemcallnumber</code> is mapped to <code class="bg-amber-100 px-1 rounded">082$a</code> or <code class="bg-amber-100 px-1 rounded">952$o</code> so that call numbers display properly on spine labels and OPAC items.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 10 Main DDC Classes -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 space-y-3">
+                    <h2 class="text-base font-semibold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-sitemap text-indigo-600"></i> DDC 10 Main Classes
+                    </h2>
+                    <p class="text-xs text-slate-500">Overview of the primary Dewey Decimal Classification hierarchies.</p>
+                    <div class="space-y-1.5 text-xs">
+                        {% for code, name in ddc_classes.items() %}
+                        <div class="p-2 rounded bg-slate-50 hover:bg-indigo-50 border border-slate-100 flex items-center justify-between transition">
+                            <span class="font-mono font-bold text-indigo-700">{{ code }}</span>
+                            <span class="text-slate-700 text-right text-[11px] font-medium">{{ name }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Edit Record Modal -->
+    <div id="edit-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square text-indigo-600"></i> Edit DDC & Call Number
+                </h3>
+                <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Book Title</label>
+                    <div id="modal-book-title" class="p-2 bg-slate-100 rounded text-slate-600 font-medium"></div>
+                </div>
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">DDC Classification Code (082$a)</label>
+                    <input type="text" id="modal-ddc-input" class="w-full border border-slate-300 rounded-lg p-2 font-mono focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Cutter / Author Mark (082$b)</label>
+                    <input type="text" id="modal-cutter-input" class="w-full border border-slate-300 rounded-lg p-2 font-mono focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Full Call Number (952$o)</label>
+                    <input type="text" id="modal-callno-input" class="w-full border border-slate-300 rounded-lg p-2 font-mono focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-medium text-slate-700 mb-1">Accession # / Barcode (952$p)</label>
+                    <input type="text" id="modal-accno-input" class="w-full border border-slate-300 rounded-lg p-2 font-mono focus:ring-1 focus:ring-indigo-500 focus:outline-none">
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-slate-100 flex justify-end gap-2 text-xs">
+                <button onclick="closeEditModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-medium">Cancel</button>
+                <button onclick="saveModalEdit()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500 flex flex-col sm:flex-row justify-between items-center gap-2">
+            <span>Koha AI DDC Classifier &bull; Designed for Koha ILS Pre-Import Cataloging</span>
+            <span class="text-slate-400">Supports MARC21 Field 082, Field 952 &bull; DDC 23rd Edition</span>
+        </div>
+    </footer>
+
+    <!-- Application JavaScript -->
+    <script>
+        let currentSessionId = null;
+        let stagedRecords = [];
+        let editingIndex = null;
+
+        // Initialize Live Preview
+        document.addEventListener('DOMContentLoaded', () => {
+            updateLivePreview();
+        });
+
+        function setCallPrefix(p) {
+            document.getElementById('setting-call-prefix').value = p;
+            updateLivePreview();
+        }
+
+        function setAccPrefix(p) {
+            document.getElementById('setting-accession-prefix').value = p;
+            updateLivePreview();
+        }
+
+        function updateLivePreview() {
+            const callPrefix = (document.getElementById('setting-call-prefix')?.value || '').trim();
+            const callStyle = document.getElementById('setting-call-style')?.value || 'three_letter';
+            const incYear = document.getElementById('setting-include-year')?.checked;
+            const accPrefix = (document.getElementById('setting-accession-prefix')?.value || '').trim();
+            const accStart = document.getElementById('setting-accession-start')?.value || '1001';
+            const accPad = document.getElementById('setting-accession-pad')?.checked;
+
+            let authorMark = 'PIN';
+            if (callStyle === 'cutter') authorMark = 'P56m';
+            else if (callStyle === 'cutter_simple') authorMark = 'P56';
+            else if (callStyle === 'three_letter') authorMark = 'PIN';
+            else if (callStyle === 'three_letter_work') authorMark = 'PINm';
+            else if (callStyle === 'four_letter') authorMark = 'PINT';
+            else if (callStyle === 'first_letter') authorMark = 'P';
+
+            const parts = [];
+            if (callPrefix) parts.push(callPrefix);
+            parts.push('610.73');
+            parts.push(authorMark);
+            if (incYear) parts.push('2021');
+
+            const callEl = document.getElementById('preview-callno');
+            if (callEl) callEl.textContent = parts.join(' ');
+
+            let numStr = accStart;
+            if (accPad && numStr) numStr = numStr.padStart(4, '0');
+            const accEl = document.getElementById('preview-accno');
+            if (accEl) accEl.textContent = `${accPrefix}${numStr}`;
+        }
+
+        // Switch Tabs
+        function switchTab(tabId) {
+            ['batch', 'single', 'guide'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                document.getElementById(`tab-btn-${t}`).className = 'pb-3 px-1 border-b-2 border-transparent font-medium text-sm text-slate-500 hover:text-slate-700 flex items-center gap-2';
+            });
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+            document.getElementById(`tab-btn-${tabId}`).className = 'pb-3 px-1 border-b-2 border-indigo-600 font-semibold text-sm text-indigo-600 flex items-center gap-2';
+        }
+
+        // Dropzone handlers
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('file-input');
+
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                handleFileUpload(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFileUpload(e.target.files[0]);
+            }
+        });
+
+        async function handleFileUpload(file) {
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                const data = await res.json();
+
+                if (!res.ok) throw new Error(data.detail || 'Upload failed');
+
+                currentSessionId = data.session_id;
+                stagedRecords = data.records;
+
+                // Update UI status
+                document.getElementById('file-name-label').textContent = data.filename;
+                document.getElementById('file-count-badge').textContent = `${data.total_records} records`;
+                document.getElementById('file-status').classList.remove('hidden');
+                document.getElementById('run-btn').disabled = false;
+
+                // Render preview
+                renderTable(stagedRecords, false);
+            } catch (err) {
+                alert('Upload Error: ' + err.message);
+            }
+        }
+
+        function clearUploadedFile() {
+            currentSessionId = null;
+            stagedRecords = [];
+            document.getElementById('file-input').value = '';
+            document.getElementById('file-status').classList.add('hidden');
+            document.getElementById('run-btn').disabled = true;
+            document.getElementById('results-card').classList.add('hidden');
+        }
+
+        async function loadSampleData() {
+            try {
+                const res = await fetch('/api/load-sample');
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Failed to load sample');
+
+                currentSessionId = data.session_id;
+                stagedRecords = data.records;
+
+                document.getElementById('file-name-label').textContent = data.filename;
+                document.getElementById('file-count-badge').textContent = `${data.total_records} records`;
+                document.getElementById('file-status').classList.remove('hidden');
+                document.getElementById('run-btn').disabled = false;
+
+                renderTable(stagedRecords, false);
+            } catch (err) {
+                alert('Error loading sample data: ' + err.message);
+            }
+        }
+
+        async function startBatchClassification() {
+            if (!currentSessionId) return;
+
+            const runBtn = document.getElementById('run-btn');
+            const progress = document.getElementById('batch-progress');
+            runBtn.disabled = true;
+            progress.classList.remove('hidden');
+
+            const payload = {
+                session_id: currentSessionId,
+                provider: document.getElementById('setting-provider').value,
+                api_key: document.getElementById('setting-api-key').value,
+                call_number_style: document.getElementById('setting-call-style').value,
+                call_prefix: (document.getElementById('setting-call-prefix')?.value || '').trim(),
+                include_year: document.getElementById('setting-include-year')?.checked || false,
+                accession_prefix: (document.getElementById('setting-accession-prefix')?.value || '').trim(),
+                accession_start: document.getElementById('setting-accession-start')?.value ? parseInt(document.getElementById('setting-accession-start').value) : null,
+                accession_padding: document.getElementById('setting-accession-pad')?.checked ? 4 : 0,
+                overwrite_082: document.getElementById('setting-overwrite').checked,
+                koha_branch: document.getElementById('setting-branch').value || 'MAIN',
+                koha_itype: document.getElementById('setting-itype').value || 'BK'
+            };
+
+            try {
+                const res = await fetch('/api/batch-classify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Classification failed');
+
+                stagedRecords = data.results;
+                renderTable(stagedRecords, true);
+
+                const noticeBanner = document.getElementById('batch-notice-banner');
+                const noticeText = document.getElementById('batch-notice-text');
+                if (data.notice) {
+                    noticeText.textContent = data.notice;
+                    noticeBanner.classList.remove('hidden');
+                } else {
+                    noticeBanner.classList.add('hidden');
+                }
+            } catch (err) {
+                alert('Classification Error: ' + err.message);
+            } finally {
+                runBtn.disabled = false;
+                progress.classList.add('hidden');
+            }
+        }
+
+        function renderTable(records, isClassified) {
+            const tbody = document.getElementById('results-tbody');
+            if (!records || records.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="py-6 text-center text-slate-400">No matching records found.</td></tr>`;
+                document.getElementById('results-count-badge').textContent = '0 records';
+                return;
+            }
+
+            const rowsHtml = records.map((rec) => {
+                const idx = rec.index !== undefined ? rec.index : 0;
+                const title = rec.title || 'Untitled';
+                const author = rec.author || 'Unknown';
+                const ddc = rec.ddc_code || rec.existing_ddc || '—';
+                const cutter = rec.cutter || '—';
+                const callNo = rec.call_number || (ddc !== '—' ? `${ddc} ${cutter}` : '—');
+                const accNo = rec.accession_number || '—';
+                const catName = rec.category_name || 'Pending Classification';
+                const conf = rec.confidence ? `${Math.round(rec.confidence * 100)}%` : '—';
+                const subjects = rec.subjects ? rec.subjects.slice(0, 50) + (rec.subjects.length > 50 ? '...' : '') : '—';
+
+                // Confidence badge color
+                let confBadge = `<span class="text-slate-400">—</span>`;
+                if (rec.confidence) {
+                    if (rec.confidence >= 0.8) {
+                        confBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">${conf}</span>`;
+                    } else if (rec.confidence >= 0.6) {
+                        confBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${conf}</span>`;
+                    } else {
+                        confBadge = `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">${conf}</span>`;
+                    }
+                }
+
+                return `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="py-3 px-3 text-center text-slate-400 font-mono text-[11px]">${idx + 1}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-bold text-slate-800 text-xs">${title}</div>
+                            <div class="text-[11px] text-slate-500">${author}</div>
+                        </td>
+                        <td class="py-3 px-3 text-slate-600 text-[11px] max-w-[140px] truncate" title="${rec.subjects || ''}">${subjects}</td>
+                        <td class="py-3 px-3 font-mono font-bold text-indigo-700 text-xs bg-indigo-50/30">${ddc}</td>
+                        <td class="py-3 px-3 font-mono text-slate-700 text-xs">${cutter}</td>
+                        <td class="py-3 px-3 font-mono font-semibold text-emerald-700 text-xs">${callNo}</td>
+                        <td class="py-3 px-3 font-mono font-bold text-indigo-900 text-xs bg-indigo-50/50">${accNo}</td>
+                        <td class="py-3 px-3">${confBadge}</td>
+                        <td class="py-3 px-4 text-slate-600 text-[11px] max-w-[150px] truncate" title="${catName}">${catName}</td>
+                        <td class="py-3 px-3 text-center">
+                            <button onclick="openEditModal(${idx})" class="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded transition" title="Edit this record">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            tbody.innerHTML = rowsHtml;
+            document.getElementById('results-count-badge').textContent = `${records.length} records`;
+            document.getElementById('results-card').classList.remove('hidden');
+        }
+
+        function filterTableRecords() {
+            const query = (document.getElementById('record-search-input')?.value || '').toLowerCase().trim();
+            if (!query) {
+                renderTable(stagedRecords, true);
+                return;
+            }
+            const filtered = stagedRecords.filter(r => {
+                const t = (r.title || '').toLowerCase();
+                const a = (r.author || '').toLowerCase();
+                const d = (r.ddc_code || r.existing_ddc || '').toLowerCase();
+                const c = (r.call_number || '').toLowerCase();
+                const acc = (r.accession_number || '').toLowerCase();
+                const s = (r.subjects || '').toLowerCase();
+                return t.includes(query) || a.includes(query) || d.includes(query) || c.includes(query) || acc.includes(query) || s.includes(query);
+            });
+            renderTable(filtered, true);
+        }
+
+        // Modal Edit Handlers
+        function openEditModal(index) {
+            editingIndex = index;
+            const rec = stagedRecords[index];
+            document.getElementById('modal-book-title').textContent = rec.title || 'Untitled';
+            document.getElementById('modal-ddc-input').value = rec.ddc_code || rec.existing_ddc || '';
+            document.getElementById('modal-cutter-input').value = rec.cutter || '';
+            document.getElementById('modal-callno-input').value = rec.call_number || '';
+            document.getElementById('modal-accno-input').value = rec.accession_number || '';
+            document.getElementById('edit-modal').classList.remove('hidden');
+        }
+
+        function closeEditModal() {
+            document.getElementById('edit-modal').classList.add('hidden');
+            editingIndex = null;
+        }
+
+        async function saveModalEdit() {
+            if (editingIndex === null || !currentSessionId) return;
+
+            const ddc = document.getElementById('modal-ddc-input').value.trim();
+            const cutter = document.getElementById('modal-cutter-input').value.trim();
+            const callNo = document.getElementById('modal-callno-input').value.trim();
+            const accNo = document.getElementById('modal-accno-input').value.trim();
+
+            try {
+                const res = await fetch('/api/update-record', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        session_id: currentSessionId,
+                        record_index: editingIndex,
+                        ddc_code: ddc,
+                        cutter: cutter,
+                        call_number: callNo,
+                        accession_number: accNo
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Update failed');
+
+                // Update in memory and re-render
+                stagedRecords[editingIndex] = data.record;
+                renderTable(stagedRecords, true);
+                closeEditModal();
+            } catch (err) {
+                alert('Save Error: ' + err.message);
+            }
+        }
+
+        function downloadExport(format) {
+            if (!currentSessionId) {
+                alert('No active session. Please upload records first.');
+                return;
+            }
+            window.location.href = `/api/export/${currentSessionId}/${format}`;
+        }
+
+        // Single Record Classifier
+        async function classifySingleRecord() {
+            const title = document.getElementById('single-title').value.trim();
+            if (!title) {
+                alert('Please enter at least a book title.');
+                return;
+            }
+
+            const payload = {
+                title: title,
+                author: document.getElementById('single-author').value.trim(),
+                subjects: document.getElementById('single-subjects').value.trim(),
+                summary: document.getElementById('single-summary').value.trim(),
+                isbn: document.getElementById('single-isbn').value.trim(),
+                publisher: document.getElementById('single-publisher').value.trim(),
+                provider: document.getElementById('setting-provider').value,
+                api_key: document.getElementById('setting-api-key').value,
+                call_number_style: document.getElementById('setting-call-style').value
+            };
+
+            try {
+                const res = await fetch('/api/classify-single', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Classification failed');
+
+                const r = data.result;
+                document.getElementById('res-ddc').textContent = r.ddc_code;
+                document.getElementById('res-cutter').textContent = r.cutter;
+                document.getElementById('res-callno').textContent = r.call_number;
+                document.getElementById('res-cat').textContent = r.category_name;
+                document.getElementById('res-conf').textContent = `${Math.round(r.confidence * 100)}%`;
+                document.getElementById('res-source').textContent = r.source;
+                document.getElementById('res-reason').textContent = r.reasoning;
+                document.getElementById('res-marc-082').textContent = data.marc_sample.tag_082;
+                document.getElementById('res-marc-952').textContent = data.marc_sample.tag_952;
+
+                document.getElementById('single-empty').classList.add('hidden');
+                document.getElementById('single-result-card').classList.remove('hidden');
+            } catch (err) {
+                alert('Classification Error: ' + err.message);
+            }
+        }
+    </script>
+</body>
+</html>
